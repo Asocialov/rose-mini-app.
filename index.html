@@ -1,0 +1,354 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#000">
+<title>Для тебя 🌼</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{
+ width:100%;
+ height:100%;
+ overflow:hidden;
+ background:#000;
+}
+canvas{
+ display:block;
+ width:100%;
+ height:100%;
+}
+</style>
+</head>
+<body>
+<canvas id="flower"></canvas>
+
+<script>
+const canvas=document.getElementById("flower");
+const ctx=canvas.getContext("2d");
+
+let W,H,D,words=[];
+let start=performance.now();
+let last=0;
+
+const TAU=Math.PI*2;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const smooth=t=>t*t*(3-2*t);
+
+function resize(){
+ D=Math.min(devicePixelRatio||1,2);
+ W=innerWidth;
+ H=innerHeight;
+
+ canvas.width=Math.round(W*D);
+ canvas.height=Math.round(H*D);
+
+ ctx.setTransform(D,0,0,D,0,0);
+}
+
+resize();
+addEventListener("resize",resize);
+
+// Создание надписей на лепестках
+function buildFlower(){
+ words=[];
+
+ const petals=14;
+ const length=119;
+ const width=25;
+
+ for(let i=0;i<petals;i++){
+  const angle=i*TAU/petals;
+
+  for(let u=.18;u<.91;u+=.22){
+   const shape=Math.pow(
+    Math.sin(Math.PI*u),.72
+   );
+
+   const maxV=shape*.82;
+
+   for(let v=-maxV;v<=maxV;v+=.72){
+    const radial=19+u*length;
+    const lateral=v*width;
+
+    const x=radial*Math.cos(angle)
+           -lateral*Math.sin(angle);
+
+    const y=radial*Math.sin(angle)
+           +lateral*Math.cos(angle);
+
+    words.push({
+     x,y,ox:x,oy:y,
+     angle,
+     hue:Math.random(),
+     seed:Math.random(),
+     size:7.5,
+     type:"petal"
+    });
+   }
+  }
+ }
+
+ // Жёлтая сердцевина
+ for(let r=5;r<29;r+=7){
+  const count=Math.max(5,Math.floor(r*1.5));
+
+  for(let i=0;i<count;i++){
+   const a=i*TAU/count+r*.12;
+   const x=Math.cos(a)*r;
+   const y=Math.sin(a)*r;
+
+   words.push({
+    x,y,ox:x,oy:y,
+    angle:0,
+    hue:Math.random(),
+    seed:Math.random(),
+    size:7.2,
+    type:"center"
+   });
+  }
+ }
+}
+
+buildFlower();
+
+// Рисование формы ромашки
+function drawPetals(cx,cy,scale,rotation,alpha){
+ const petals=14;
+
+ for(let i=0;i<petals;i++){
+  const angle=i*TAU/petals+rotation;
+
+  ctx.save();
+  ctx.translate(cx,cy);
+  ctx.rotate(angle);
+
+  const length=119*scale;
+  const width=25*scale;
+
+  ctx.beginPath();
+
+  for(let j=0;j<=30;j++){
+   const u=j/30;
+   const w=width*Math.pow(
+    Math.sin(Math.PI*u),.72
+   );
+
+   const x=19*scale+u*length;
+   const y=-w;
+
+   if(j===0)ctx.moveTo(x,y);
+   else ctx.lineTo(x,y);
+  }
+
+  for(let j=30;j>=0;j--){
+   const u=j/30;
+   const w=width*Math.pow(
+    Math.sin(Math.PI*u),.72
+   );
+
+   ctx.lineTo(
+    19*scale+u*length,
+    w
+   );
+  }
+
+  ctx.closePath();
+
+  const gradient=ctx.createLinearGradient(
+   20*scale,0,140*scale,0
+  );
+
+  gradient.addColorStop(
+   0,"rgba(255,255,255,.10)"
+  );
+  gradient.addColorStop(
+   .55,"rgba(255,225,240,.09)"
+  );
+  gradient.addColorStop(
+   1,"rgba(255,255,255,.025)"
+  );
+
+  ctx.globalAlpha=alpha;
+  ctx.fillStyle=gradient;
+  ctx.fill();
+
+  ctx.strokeStyle=`rgba(255,220,240,${.15*alpha})`;
+  ctx.lineWidth=.7;
+  ctx.stroke();
+
+  ctx.restore();
+ }
+
+ // Жёлтая сердцевина
+ ctx.save();
+ ctx.translate(cx,cy);
+ ctx.globalAlpha=alpha;
+
+ const g=ctx.createRadialGradient(
+  0,0,2,0,0,32*scale
+ );
+
+ g.addColorStop(0,"#ffe9a0");
+ g.addColorStop(.55,"#eab94a");
+ g.addColorStop(1,"rgba(190,115,20,.35)");
+
+ ctx.beginPath();
+ ctx.arc(0,0,29*scale,0,TAU);
+ ctx.fillStyle=g;
+ ctx.fill();
+
+ ctx.restore();
+}
+
+// Основная анимация
+function animate(now){
+ requestAnimationFrame(animate);
+
+ // Ограничение нагрузки на телефон
+ if(now-last<25)return;
+ last=now;
+
+ // Цикл 36 секунд
+ const t=((now-start)/1000)%36;
+
+ // Появление
+ const intro=smooth(clamp(t/2,0,1));
+
+ // Распадение начинается на 9-й секунде
+ let dissolve=0;
+
+ if(t>=9 && t<18){
+  dissolve=smooth((t-9)/9);
+ }else if(t>=18 && t<31){
+  dissolve=1;
+ }else if(t>=31){
+  dissolve=1-smooth((t-31)/5);
+ }
+
+ ctx.fillStyle="#000";
+ ctx.fillRect(0,0,W,H);
+
+ const scale=Math.min(W*.0035,H*.0035)*1.08;
+ const cx=W/2;
+ const cy=H*.45;
+
+ // Медленное вращение: один оборот за 36 секунд
+ const rotation=TAU*t/36;
+
+ // Лёгкое естественное покачивание
+ const sway=Math.sin(now*.0007)*.018;
+
+ // Мягкое свечение
+ const glow=ctx.createRadialGradient(
+  cx,cy,5,cx,cy,scale*160
+ );
+
+ glow.addColorStop(
+  0,`rgba(255,180,220,${.09*intro*(1-dissolve)})`
+ );
+ glow.addColorStop(
+  1,"rgba(0,0,0,0)"
+ );
+
+ ctx.fillStyle=glow;
+ ctx.fillRect(0,0,W,H);
+
+ // Силуэт постепенно исчезает
+ drawPetals(
+  cx,cy,scale,
+  rotation+sway,
+  intro*(1-dissolve)
+ );
+
+ ctx.textAlign="center";
+ ctx.textBaseline="middle";
+
+ for(const p of words){
+
+  // Частицы начинают разлетаться постепенно
+  const particleStart=9+p.seed*1.5;
+
+  let scatter=0;
+
+  if(t>=particleStart && t<18){
+   scatter=smooth(
+    clamp((t-particleStart)/(18-particleStart),0,1)
+   );
+  }else if(t>=18 && t<31){
+   scatter=1;
+  }else if(t>=31){
+   scatter=1-smooth(
+    clamp((t-31)/5,0,1)
+   );
+  }
+
+  // Направление ветра
+  const direction=
+   p.type==="center"
+    ? p.seed*TAU
+    : p.angle+(p.seed-.5)*1.0;
+
+  const distance=scatter*(20+p.seed*135);
+
+  const windX=Math.cos(direction)*distance;
+  const windY=
+   Math.sin(direction)*distance-
+   scatter*p.seed*65;
+
+  // Вращение цветка
+  const rx=
+   (p.ox+windX)*Math.cos(rotation+sway)-
+   (p.oy+windY)*Math.sin(rotation+sway);
+
+  const ry=
+   (p.ox+windX)*Math.sin(rotation+sway)+
+   (p.oy+windY)*Math.cos(rotation+sway);
+
+  const x=cx+rx*scale;
+  const y=cy+ry*scale;
+
+  // Плавное затухание и восстановление
+  let alpha=intro;
+
+  if(t>=15 && t<18){
+   alpha*=1-smooth((t-15)/3);
+  }else if(t>=18 && t<31){
+   alpha=0;
+  }else if(t>=31){
+   alpha*=smooth((t-31)/5);
+  }
+
+  if(alpha<.015)continue;
+
+  ctx.save();
+
+  if(p.type==="petal"){
+   ctx.translate(x,y);
+   ctx.rotate(rotation+sway+p.angle);
+
+   ctx.font=`bold ${p.size}px Arial`;
+
+   if(p.hue<.18){
+    ctx.fillStyle=`rgba(255,255,255,${alpha})`;
+   }else{
+    ctx.fillStyle=`rgba(255,220,239,${alpha})`;
+   }
+
+   ctx.fillText("для тебя",0,0);
+
+  }else{
+   ctx.font=`bold ${p.size}px Arial`;
+   ctx.fillStyle=`rgba(255,239,160,${alpha})`;
+   ctx.fillText("для тебя",x,y);
+  }
+
+  ctx.restore();
+ }
+}
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
